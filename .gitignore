@@ -1,0 +1,11 @@
+# Build artifacts
+*.nds
+*.elf
+*.o
+*.d
+*.a
+build/
+
+# Submodule repos (reference only)
+tinyusb-ref/
+dspico-firmware/

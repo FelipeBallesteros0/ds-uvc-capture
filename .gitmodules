@@ -1,0 +1,3 @@
+[submodule "dspico-usb-examples"]
+	path = dspico-usb-examples
+	url = https://github.com/LNH-team/dspico-usb-examples.git

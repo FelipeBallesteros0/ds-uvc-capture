@@ -15,8 +15,14 @@ include $(DEVKITARM)/ds_rules
 # all directories are relative to this makefile
 #---------------------------------------------------------------------------------
 BUILD		:=	build
-SOURCES 	:=	source
-INCLUDES	:=	include source build
+SOURCES 	:=	source \
+				source/dspico \
+				../tinyusb/src \
+				../tinyusb/src/device \
+				../tinyusb/src/class/video \
+				../tinyusb/src/common
+INCLUDES	:=	include source source/dspico build \
+				../tinyusb/src
 DATA		:=
  
 #---------------------------------------------------------------------------------
@@ -24,9 +30,10 @@ DATA		:=
 #---------------------------------------------------------------------------------
 ARCH	:=	-mthumb-interwork -marm
 
-CFLAGS	:=	-g -Wall -O3\
+CFLAGS	:=	-g -Wall -Os\
 		-mcpu=arm7tdmi -mtune=arm7tdmi -fomit-frame-pointer\
 		-ffast-math \
+		-ffunction-sections -fdata-sections \
 		$(ARCH)
 
 CFLAGS	+=	$(INCLUDE) -DARM7
@@ -60,7 +67,7 @@ ifdef USE_3DS_32MB
 	ASFLAGS	+=  -DUSE_3DS_32MB
 endif
 
-LDFLAGS	=	-specs=../ds_arm7_gbarunner.specs -g $(ARCH) -Wl,-Map,$(notdir $*).map
+LDFLAGS	=	-specs=../ds_arm7_gbarunner.specs -g $(ARCH) -Wl,-Map,$(notdir $*).map,--gc-sections
 
 LIBS	:=	# -lnds7
 

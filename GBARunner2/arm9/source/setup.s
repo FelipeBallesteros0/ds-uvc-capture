@@ -391,6 +391,7 @@ fifo_loop_1:
 	mcr	p15, 0, r0, c7, c10, 4
 
 	bl sd_init
+	bl uvc_setup_colorbars
 	bl dc_wait_write_buffer_empty
 	bl dc_flush_all
 

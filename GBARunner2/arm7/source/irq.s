@@ -31,6 +31,11 @@ my_irq_handler:
 	ands r2, r1, #(1 << 4)
 	bne timer1
 
+	//card irq (Slot-1, bit 19) for DSpico USB events
+	mov r2, #(1 << 19)
+	ands r2, r1, r2
+	bne card_irq
+
 	pop {lr}
 	bx lr
 
@@ -67,5 +72,11 @@ timer1:
 timer3:
 	str r2, [r0, #0x214]
 	bl timer3_overflow_irq
+	pop {lr}
+	bx lr
+
+card_irq:
+	str r2, [r0, #0x214]
+	bl irq_card
 	pop {lr}
 	bx lr

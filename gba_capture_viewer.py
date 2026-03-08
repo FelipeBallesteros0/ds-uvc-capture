@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 GBA Screen Capture Viewer
-Reads raw RGB555 frames from DS (GBA mode) via USB CDC and displays them.
+Reads RGB332 frames from DS (GBA mode) via USB CDC and displays them.
 
 Usage:
     python gba_capture_viewer.py [COM_PORT]
@@ -20,25 +20,19 @@ import serial.tools.list_ports
 
 FRAME_MAGIC = 0x43465344  # "DSFC"
 FRAME_HEADER_SIZE = 12
-SCREEN_WIDTH = 256
-SCREEN_HEIGHT = 192
-FRAME_SIZE = SCREEN_WIDTH * SCREEN_HEIGHT * 2  # 98304
-
-# GBA native res within DS screen (centered with borders)
-GBA_WIDTH = 240
-GBA_HEIGHT = 160
-GBA_X_OFFSET = (SCREEN_WIDTH - GBA_WIDTH) // 2    # 8
-GBA_Y_OFFSET = (SCREEN_HEIGHT - GBA_HEIGHT) // 2  # 16
+FRAME_WIDTH = 240
+FRAME_HEIGHT = 160
+FRAME_SIZE = FRAME_WIDTH * FRAME_HEIGHT  # 38400 (1 byte per pixel, RGB332)
 
 WINDOW_SCALE = 3
 
 
-def rgb555_to_bgr888(data, width, height):
-    arr = np.frombuffer(data, dtype=np.uint16).reshape((height, width))
-    r = ((arr & 0x001F) << 3).astype(np.uint8)
-    g = (((arr >> 5) & 0x1F) << 3).astype(np.uint8)
-    b = (((arr >> 10) & 0x1F) << 3).astype(np.uint8)
-    return np.stack([b, g, r], axis=-1)
+def rgb332_to_bgr888(data, width, height):
+    arr = np.frombuffer(data, dtype=np.uint8).reshape((height, width))
+    r = ((arr >> 5) & 0x07) * 36        # 3 bits → 0-252
+    g = ((arr >> 2) & 0x07) * 36        # 3 bits → 0-252
+    b = (arr & 0x03) * 85               # 2 bits → 0-255
+    return np.stack([b, g, r], axis=-1).astype(np.uint8)
 
 
 def find_sync(ser):
@@ -67,7 +61,6 @@ def read_exact(ser, n):
 
 
 def main():
-    crop_gba = '--crop' in sys.argv or '-c' in sys.argv
     args = [a for a in sys.argv[1:] if not a.startswith('-')]
 
     if not args:
@@ -86,12 +79,8 @@ def main():
     print(f"Opening {port}...")
     ser = serial.Serial(port, baudrate=115200, timeout=2)
 
-    if crop_gba:
-        print(f"GBA crop mode: {GBA_WIDTH}x{GBA_HEIGHT}")
-        win_w, win_h = GBA_WIDTH * WINDOW_SCALE, GBA_HEIGHT * WINDOW_SCALE
-    else:
-        print(f"Full DS screen: {SCREEN_WIDTH}x{SCREEN_HEIGHT}")
-        win_w, win_h = SCREEN_WIDTH * WINDOW_SCALE, SCREEN_HEIGHT * WINDOW_SCALE
+    print(f"GBA capture: {FRAME_WIDTH}x{FRAME_HEIGHT} RGB332")
+    win_w, win_h = FRAME_WIDTH * WINDOW_SCALE, FRAME_HEIGHT * WINDOW_SCALE
 
     print("Waiting for frames... (Q to quit)")
 
@@ -136,11 +125,7 @@ def main():
                 frame_data = read_exact(ser, FRAME_SIZE)
                 total_bytes += FRAME_SIZE + FRAME_HEADER_SIZE
 
-                img = rgb555_to_bgr888(frame_data, SCREEN_WIDTH, SCREEN_HEIGHT)
-
-                if crop_gba:
-                    img = img[GBA_Y_OFFSET:GBA_Y_OFFSET+GBA_HEIGHT,
-                              GBA_X_OFFSET:GBA_X_OFFSET+GBA_WIDTH]
+                img = rgb332_to_bgr888(frame_data, FRAME_WIDTH, FRAME_HEIGHT)
 
                 frame_count += 1
                 now = time.time()

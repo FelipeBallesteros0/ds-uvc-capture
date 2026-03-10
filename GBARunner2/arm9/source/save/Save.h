@@ -62,4 +62,5 @@ struct save_type_t
 	}
 
 const save_type_t* save_findTag();
+const save_type_t* save_getFlash1M();
 void               save_injectJump(u32* location, void* jumpTarget);

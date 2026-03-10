@@ -1,7 +1,7 @@
 #ifndef __COMMON_DEFS_H__
 #define __COMMON_DEFS_H__
 
-//#define ARM7_DLDI
+#define ARM7_DLDI
 
 //#define USE_DSI_16MB
 //#define USE_3DS_32MB
@@ -20,7 +20,7 @@
 #define MAIN_MEMORY_END     0x02400000
 #endif
 
-#define SD_CACHE_SIZE	                    (1424 * 1024)
+#define SD_CACHE_SIZE	                    (400 * 1024)
 #define GBARUNNER_DATA_SIZE                 0x1C0000
 
 #ifdef USE_3DS_32MB
@@ -34,7 +34,7 @@
 #elif defined(USE_3DS_32MB)
 #define MAIN_MEMORY_ADDRESS_GBARUNNER_DATA	(MAIN_MEMORY_BASE + 0x00040000)
 #else
-#define MAIN_MEMORY_ADDRESS_GBARUNNER_DATA	(MAIN_MEMORY_BASE + 0x00240000)
+#define MAIN_MEMORY_ADDRESS_GBARUNNER_DATA	(MAIN_MEMORY_BASE + 0x00340000)
 #endif
 #define SAVE_DATA_SIZE						0x20000
 #ifdef USE_3DS_32MB

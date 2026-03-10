@@ -242,6 +242,7 @@ extern "C" PUT_IN_VRAM void sd_init()
 	initialize_cache();
 	rio_init(RIO_NONE);
 	gbab_setupGfx();
+
 }
 
 //gets an empty one or wipes the oldest

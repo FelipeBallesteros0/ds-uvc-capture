@@ -8,8 +8,6 @@
 #include "../../common/fifo.h"
 #include "../../common/common_defs.s"
 #include "rtc.h"
-#include "tusb.h"
-#include "usb_descriptors.h"
 
 // RTC command bytes (removed from newer libnds/calico)
 #ifndef READ_TIME_AND_DATE
@@ -19,18 +17,9 @@
 #define READ_STATUS_REG1 0x61
 #endif
 
-#define UVC_FRAME_SIZE (FRAME_WIDTH * FRAME_HEIGHT * 2)
-
-// Shared frame buffer in main RAM - ARM9 writes color bars here
-// Use address at end of standard NDS main RAM area, before GBARunner2 data
-static u8* sUvcFrameBuffer = nullptr;
-static volatile bool sUvcInitialized = false;
-static volatile bool sCardIrqPending = false;
+static volatile bool sVBlankFlag = false;
 
 static bool sPrevTouchDown = false;
-
-// USB event processing (bare-metal, defined in dspico_dcd.cpp)
-extern "C" void dspico_process_usb_events(void);
 
 extern "C" void __libnds_exit()
 {
@@ -47,60 +36,16 @@ extern "C" void irq_vblank()
 		REG_IPC_SYNC |= IPC_SYNC_IRQ_REQUEST;
 	}
 	sPrevTouchDown = touchDown;
+
+	sVBlankFlag = true;
 }
 
 extern "C" void irq_card()
 {
-	sCardIrqPending = true;
+	// Not used - card IRQ would conflict with ARM9 ROM reads
 }
 
 extern "C" void my_irq_handler();
-
-// TinyUSB callbacks
-void tud_video_frame_xfer_complete_cb(u8 ctl_idx, u8 stm_idx)
-{
-	(void)ctl_idx;
-	(void)stm_idx;
-}
-
-int tud_video_commit_cb(u8 ctl_idx, u8 stm_idx, const video_probe_and_commit_control_t* parameters)
-{
-	(void)ctl_idx;
-	(void)stm_idx;
-	return VIDEO_ERROR_NONE;
-}
-
-static void usb_init(void)
-{
-	tusb_rhport_init_t dev_init = {
-		.role = TUSB_ROLE_DEVICE,
-		.speed = TUSB_SPEED_AUTO
-	};
-	tusb_init(0, &dev_init);
-	sUvcInitialized = true;
-}
-
-static void usb_process(void)
-{
-	if (!sUvcInitialized)
-		return;
-
-	// Process card bus IRQ events
-	if (sCardIrqPending)
-	{
-		sCardIrqPending = false;
-		dspico_process_usb_events();
-	}
-
-	// Process TinyUSB event queue
-	tud_task_ext(0, false);
-
-	// Send frame if streaming and we have a buffer
-	if (sUvcFrameBuffer && tud_video_n_streaming(0, 0))
-	{
-		tud_video_n_frame_xfer(0, 0, sUvcFrameBuffer, UVC_FRAME_SIZE);
-	}
-}
 
 static void process_fifo_command(u32 cmd)
 {
@@ -231,13 +176,6 @@ static void process_fifo_command(u32 cmd)
 			val = REG_RECV_FIFO;
 			break;
 		}
-		// UVC frame buffer setup: ARM9 sends the buffer address
-		case 0xAA550200:
-		{
-			while (REG_FIFO_CNT & FIFO_CNT_EMPTY);
-			sUvcFrameBuffer = (u8*)REG_RECV_FIFO;
-			break;
-		}
 	}
 }
 
@@ -283,22 +221,13 @@ int main()
 	REG_DISPSTAT |= DISP_VBLANK_IRQ;
 	REG_IE |= IRQ_VBLANK;
 
-	// Enable Card IRQ for DSpico USB events
-	REG_IE |= (1 << 19); // IRQ_CARD (Slot-1 transfer complete)
-
-	// Initialize TinyUSB
-	usb_init();
-
 	// Send ready signal to ARM9
 	REG_SEND_FIFO = 0x55AAAA55;
 
-	// Main loop - non-blocking polling
+	// Main loop
 	while (1)
 	{
-		// Process USB
-		usb_process();
-
-		// Process FIFO commands from ARM9 (non-blocking)
+		// Process FIFO commands from ARM9
 		if (!(REG_FIFO_CNT & FIFO_CNT_EMPTY))
 		{
 			u32 cmd = REG_RECV_FIFO;

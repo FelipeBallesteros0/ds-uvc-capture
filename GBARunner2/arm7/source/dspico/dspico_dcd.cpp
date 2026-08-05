@@ -113,10 +113,10 @@ bool dcd_init(uint8_t rhport, const tusb_rhport_init_t* rh_init)
     (void)rhport;
     (void)rh_init;
 
-    // Habilitar el slot. OJO: sin MCCNT0_ROM_XFER_IRQ — eso genera IRQs
-    // bit 19 (fin de transferencia) que nadie despacha; los eventos USB
-    // llegan por la línea IREQ_MC (bit 20 de IE).
-    REG_MCCNT0 |= MCCNT0_ENABLE;
+    // Habilitar el slot con IRQ de fin-de-transferencia (bit 19): así cada
+    // comando nuestro encadena el procesado de eventos — la dinámica con la
+    // que el M3 sí enumeraba. irq.s despacha bits 19 y 20 a irq_card.
+    REG_MCCNT0 |= MCCNT0_ROM_XFER_IRQ | MCCNT0_ENABLE;
 
     sendCommand(DSPICO_CMD_USB_COMMAND_INIT);
     return true;
@@ -133,9 +133,9 @@ void dcd_int_enable(uint8_t rhport)
 {
     (void)rhport;
     sendCommand(DSPICO_CMD_USB_COMMAND_INTERRUPT_ENABLE);
-    // Línea IREQ_MC del cartucho (bit 20), como RTOS_IRQ_DS_SLOTA_IREQ
-    // en libtwl — el bit 19 era un error del port de M3
-    REG_IE |= (1 << 20);
+    // Bit 20 = línea IREQ_MC del cartucho (RTOS_IRQ_DS_SLOTA_IREQ en
+    // libtwl); bit 19 = fin de transferencia propia (encadena eventos)
+    REG_IE |= (1 << 20) | (1 << 19);
 }
 
 void dcd_int_disable(uint8_t rhport)

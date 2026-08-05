@@ -31,11 +31,10 @@ my_irq_handler:
 	ands r2, r1, #(1 << 4)
 	bne timer1
 
-	//card IREQ_MC (Slot-1, bit 20) for DSpico USB events
-	//(bit 19 es fin-de-transferencia propia; el DSpico avisa eventos
-	// asíncronos —p.ej. conexión del cable— por la línea IREQ = bit 20,
-	// igual que RTOS_IRQ_DS_SLOTA_IREQ en libtwl)
-	mov r2, #(1 << 20)
+	//eventos USB del DSpico: bit 20 = línea IREQ_MC del cartucho,
+	//bit 19 = fin de transferencia propia (encadena el procesado de
+	//eventos durante la enumeración). Ambos van a irq_card.
+	mov r2, #(3 << 19)
 	ands r2, r1, r2
 	bne card_irq
 

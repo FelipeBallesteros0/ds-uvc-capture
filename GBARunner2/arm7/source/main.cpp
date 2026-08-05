@@ -159,10 +159,13 @@ static void usb_process(void)
 	else
 	{
 		// Sondeo de respaldo: la entrega del IRQ (IREQ_MC) no está llegando
-		// en este entorno, así que consultamos la cola de eventos del DSpico
-		// periódicamente. GET_EVENT devuelve "nada" barato si no hay eventos.
+		// en este entorno. Durante la enumeración (aún sin montar) sondeamos
+		// en CADA pasada — Windows abandona si la respuesta a los SETUP
+		// tarda; con "no reconocido" a 2048 pasadas quedó demostrado que el
+		// sondeo lento no alcanza. Ya montado, bajamos el ritmo.
 		static u32 sPollCounter = 0;
-		if (++sPollCounter >= 2048)
+		u32 umbral = tud_mounted() ? 512 : 0;
+		if (++sPollCounter > umbral)
 		{
 			sPollCounter = 0;
 			dspico_process_usb_events();

@@ -156,6 +156,18 @@ static void usb_process(void)
 		sCardIrqPending = false;
 		dspico_process_usb_events();
 	}
+	else
+	{
+		// Sondeo de respaldo: la entrega del IRQ (IREQ_MC) no está llegando
+		// en este entorno, así que consultamos la cola de eventos del DSpico
+		// periódicamente. GET_EVENT devuelve "nada" barato si no hay eventos.
+		static u32 sPollCounter = 0;
+		if (++sPollCounter >= 2048)
+		{
+			sPollCounter = 0;
+			dspico_process_usb_events();
+		}
+	}
 
 	// Process TinyUSB event queue
 	tud_task_ext(0, false);

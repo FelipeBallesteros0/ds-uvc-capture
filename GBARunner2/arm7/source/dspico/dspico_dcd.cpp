@@ -113,8 +113,10 @@ bool dcd_init(uint8_t rhport, const tusb_rhport_init_t* rh_init)
     (void)rhport;
     (void)rh_init;
 
-    // Enable card bus IRQ for USB events
-    REG_MCCNT0 |= MCCNT0_ROM_XFER_IRQ | MCCNT0_ENABLE;
+    // Habilitar el slot. OJO: sin MCCNT0_ROM_XFER_IRQ — eso genera IRQs
+    // bit 19 (fin de transferencia) que nadie despacha; los eventos USB
+    // llegan por la línea IREQ_MC (bit 20 de IE).
+    REG_MCCNT0 |= MCCNT0_ENABLE;
 
     sendCommand(DSPICO_CMD_USB_COMMAND_INIT);
     return true;
@@ -131,14 +133,15 @@ void dcd_int_enable(uint8_t rhport)
 {
     (void)rhport;
     sendCommand(DSPICO_CMD_USB_COMMAND_INTERRUPT_ENABLE);
-    // Enable Slot-1 card IRQ
-    REG_IE |= (1 << 19); // IRQ_CARD
+    // Línea IREQ_MC del cartucho (bit 20), como RTOS_IRQ_DS_SLOTA_IREQ
+    // en libtwl — el bit 19 era un error del port de M3
+    REG_IE |= (1 << 20);
 }
 
 void dcd_int_disable(uint8_t rhport)
 {
     (void)rhport;
-    REG_IE &= ~(1 << 19);
+    REG_IE &= ~(1 << 20);
     sendCommand(DSPICO_CMD_USB_COMMAND_INTERRUPT_DISABLE);
 }
 

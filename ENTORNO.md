@@ -42,6 +42,19 @@ make -C arm7/crt0 && make -C arm9/crt0   # solo la primera vez
 make                                      # → GBARunner2.nds
 ```
 
+## Ciclo rápido de pruebas (sin sacar la SD del cartucho)
+
+`roms/mass-storage.nds` (ejemplo oficial del DSpico) expone la microSD del
+cartucho como unidad USB en el PC. El ciclo completo:
+
+1. DS con USB conectado → cargar `mass-storage.nds` desde el menú
+2. `./desplegar_sd.sh` — encuentra la unidad (etiqueta DSPICO) y copia el
+   build como `GBARunner2_captura.nds`
+3. Expulsar la unidad en Windows, apagar el DS, desconectar/reconectar USB
+   (el bug de reset del DSpico), encender y cargar `GBARunner2_captura.nds`
+
+La SD nunca sale del cartucho.
+
 Build stock de referencia: ~263 KB (el M1 original reportó 265 KB).
 
 ## Arreglos que ya están commiteados (antes vivían solo en el entorno)

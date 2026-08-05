@@ -15,8 +15,14 @@ include $(DEVKITARM)/ds_rules
 # all directories are relative to this makefile
 #---------------------------------------------------------------------------------
 BUILD		:=	build
-SOURCES 	:=	source
-INCLUDES	:=	include source build
+SOURCES 	:=	source \
+				source/dspico \
+				../tinyusb/src \
+				../tinyusb/src/device \
+				../tinyusb/src/class/cdc \
+				../tinyusb/src/common
+INCLUDES	:=	include source source/dspico build \
+				../tinyusb/src
 DATA		:=
  
 #---------------------------------------------------------------------------------

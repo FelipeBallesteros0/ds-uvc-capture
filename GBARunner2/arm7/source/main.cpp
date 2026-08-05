@@ -8,6 +8,8 @@
 #include "../../common/fifo.h"
 #include "../../common/common_defs.s"
 #include "rtc.h"
+#include "tusb.h"
+#include "usb_descriptors.h"
 
 // RTC command bytes (removed from newer libnds/calico)
 #ifndef READ_TIME_AND_DATE
@@ -17,9 +19,25 @@
 #define READ_STATUS_REG1 0x61
 #endif
 
-static volatile bool sVBlankFlag = false;
+// RGB332: 1 byte por pixel
+#define CDC_FRAME_SIZE (FRAME_WIDTH * FRAME_HEIGHT)
+#define CDC_HEADER_SIZE 12
+
+// Frame buffer compartido en main RAM - el ARM9 lo llena y manda la dirección
+// por FIFO (0xAA550200). El .bss del ARM9 vive en VRAM, que el ARM7 no ve.
+static u8* sFrameBuffer = nullptr;
+static volatile bool sUsbInitialized = false;
+static volatile bool sCardIrqPending = false;
+
+// Estado del streaming DSFC: posición dentro de header+payload del frame actual
+static u32 sTxOffset = 0;
+static u32 sFrameNum = 0;
+static u8 sHeader[CDC_HEADER_SIZE];
 
 static bool sPrevTouchDown = false;
+
+// USB event processing (bare-metal, defined in dspico_dcd.cpp)
+extern "C" void dspico_process_usb_events(void);
 
 extern "C" void __libnds_exit()
 {
@@ -36,16 +54,86 @@ extern "C" void irq_vblank()
 		REG_IPC_SYNC |= IPC_SYNC_IRQ_REQUEST;
 	}
 	sPrevTouchDown = touchDown;
-
-	sVBlankFlag = true;
 }
 
 extern "C" void irq_card()
 {
-	// Not used - card IRQ would conflict with ARM9 ROM reads
+	sCardIrqPending = true;
 }
 
 extern "C" void my_irq_handler();
+
+static void usb_init(void)
+{
+	tusb_rhport_init_t dev_init = {
+		.role = TUSB_ROLE_DEVICE,
+		.speed = TUSB_SPEED_AUTO
+	};
+	tusb_init(0, &dev_init);
+	sUsbInitialized = true;
+}
+
+static void cdc_build_header(void)
+{
+	// Formato DSFC (lo decodifica gba_capture_viewer.py):
+	// magic(4) + width(2) + height(2) + frame_num(4), todo little-endian
+	sHeader[0] = 'D'; sHeader[1] = 'S'; sHeader[2] = 'F'; sHeader[3] = 'C';
+	sHeader[4] = FRAME_WIDTH & 0xFF;  sHeader[5] = FRAME_WIDTH >> 8;
+	sHeader[6] = FRAME_HEIGHT & 0xFF; sHeader[7] = FRAME_HEIGHT >> 8;
+	sHeader[8]  = sFrameNum & 0xFF;
+	sHeader[9]  = (sFrameNum >> 8) & 0xFF;
+	sHeader[10] = (sFrameNum >> 16) & 0xFF;
+	sHeader[11] = (sFrameNum >> 24) & 0xFF;
+}
+
+static void usb_process(void)
+{
+	if (!sUsbInitialized)
+		return;
+
+	// Process card bus IRQ events
+	if (sCardIrqPending)
+	{
+		sCardIrqPending = false;
+		dspico_process_usb_events();
+	}
+
+	// Process TinyUSB event queue
+	tud_task_ext(0, false);
+
+	// Streaming continuo de frames DSFC mientras el host tenga el puerto abierto
+	if (!sFrameBuffer || !tud_cdc_n_connected(0))
+		return;
+
+	while (true)
+	{
+		u32 avail = tud_cdc_n_write_available(0);
+		if (avail == 0)
+			break;
+
+		if (sTxOffset < CDC_HEADER_SIZE)
+		{
+			if (sTxOffset == 0)
+				cdc_build_header();
+			u32 n = CDC_HEADER_SIZE - sTxOffset;
+			if (n > avail) n = avail;
+			sTxOffset += tud_cdc_n_write(0, &sHeader[sTxOffset], n);
+		}
+		else
+		{
+			u32 off = sTxOffset - CDC_HEADER_SIZE;
+			u32 n = CDC_FRAME_SIZE - off;
+			if (n > avail) n = avail;
+			sTxOffset += tud_cdc_n_write(0, sFrameBuffer + off, n);
+			if (sTxOffset >= CDC_HEADER_SIZE + CDC_FRAME_SIZE)
+			{
+				sTxOffset = 0;
+				sFrameNum++;
+			}
+		}
+	}
+	tud_cdc_n_write_flush(0);
+}
 
 static void process_fifo_command(u32 cmd)
 {
@@ -176,6 +264,13 @@ static void process_fifo_command(u32 cmd)
 			val = REG_RECV_FIFO;
 			break;
 		}
+		// Frame buffer de captura: el ARM9 manda la dirección
+		case 0xAA550200:
+		{
+			while (REG_FIFO_CNT & FIFO_CNT_EMPTY);
+			sFrameBuffer = (u8*)REG_RECV_FIFO;
+			break;
+		}
 	}
 }
 
@@ -221,13 +316,22 @@ int main()
 	REG_DISPSTAT |= DISP_VBLANK_IRQ;
 	REG_IE |= IRQ_VBLANK;
 
+	// Enable Card IRQ for DSpico USB events
+	REG_IE |= (1 << 19); // IRQ_CARD (Slot-1 transfer complete)
+
+	// Initialize TinyUSB
+	usb_init();
+
 	// Send ready signal to ARM9
 	REG_SEND_FIFO = 0x55AAAA55;
 
-	// Main loop
+	// Main loop - non-blocking polling
 	while (1)
 	{
-		// Process FIFO commands from ARM9
+		// Process USB
+		usb_process();
+
+		// Process FIFO commands from ARM9 (non-blocking)
 		if (!(REG_FIFO_CNT & FIFO_CNT_EMPTY))
 		{
 			u32 cmd = REG_RECV_FIFO;

@@ -1,10 +1,11 @@
 #!/bin/bash
 # Despliega el build a la SD del DSpico SIN sacarla del cartucho.
 #
-# Flujo: en el DS, carga roms/mass-storage.nds (la SD aparece como unidad USB
-# en el PC) y corre este script. Después: expulsar la unidad en Windows,
-# apagar el DS, desconectar y reconectar el USB (bug de reset del DSpico),
-# encender y cargar GBARunner2_captura.nds.
+# Flujo: enciende el DS SIN cable, carga roms/mass-storage.nds, conecta el
+# USB (la SD aparece como unidad en el PC) y corre este script. Después:
+# expulsar la unidad en Windows, apagar el DS, desconectar el USB, encender
+# de nuevo sin cable y cargar GBARunner2_captura.nds.
+# OJO: nunca encender el DS con el USB ya conectado — el DS no ve el cartucho.
 #
 # Uso: ./desplegar_sd.sh [archivo.nds]   (por defecto GBARunner2/GBARunner2.nds)
 

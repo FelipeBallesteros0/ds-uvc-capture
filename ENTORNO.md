@@ -47,13 +47,27 @@ make                                      # → GBARunner2.nds
 `roms/mass-storage.nds` (ejemplo oficial del DSpico) expone la microSD del
 cartucho como unidad USB en el PC. El ciclo completo:
 
-1. DS con USB conectado → cargar `mass-storage.nds` desde el menú
-2. `./desplegar_sd.sh` — encuentra la unidad (etiqueta DSPICO) y copia el
+1. **Encender el DS sin cable USB** → cargar `mass-storage.nds` desde el menú
+2. Conectar el cable USB → la SD aparece como unidad en Windows
+3. `./desplegar_sd.sh` — encuentra la unidad (etiqueta DSPICO) y copia el
    build como `GBARunner2_captura.nds`
-3. Expulsar la unidad en Windows, apagar el DS, desconectar/reconectar USB
-   (el bug de reset del DSpico), encender y cargar `GBARunner2_captura.nds`
+4. Expulsar la unidad en Windows, apagar el DS, desconectar el USB,
+   encender de nuevo (sin cable) y cargar `GBARunner2_captura.nds`
 
 La SD nunca sale del cartucho.
+
+## Orden de encendido (verificado en hardware, 2026-08-05)
+
+**Nunca encender el DS con el USB ya conectado**: el RP2040 arranca alimentado
+por el USB antes de que el DS inicialice el bus del cartucho, y el DS dice
+"no se detecta ninguna tarjeta DS". La secuencia que funciona:
+
+1. Encender el DS **sin cable**
+2. Cargar el `.nds` que use USB
+3. Conectar el cable **después** — el dispositivo enumera en ese momento
+
+(El plan original de marzo decía "conectar USB antes de encender"; en este
+hardware es al revés.)
 
 Build stock de referencia: ~263 KB (el M1 original reportó 265 KB).
 

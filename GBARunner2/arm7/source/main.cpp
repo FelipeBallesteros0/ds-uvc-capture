@@ -264,11 +264,16 @@ static void process_fifo_command(u32 cmd)
 			val = REG_RECV_FIFO;
 			break;
 		}
-		// Frame buffer de captura: el ARM9 manda la dirección
+		// Frame buffer de captura: el ARM9 manda la dirección DESPUÉS de
+		// cedernos el Slot-1 (EXMEMCNT). Recién aquí es seguro tocar el bus
+		// del cartucho — usb_init en el arranque giraba para siempre porque
+		// el ARM9 aún era dueño del bus (pantallas negras).
 		case 0xAA550200:
 		{
 			while (REG_FIFO_CNT & FIFO_CNT_EMPTY);
 			sFrameBuffer = (u8*)REG_RECV_FIFO;
+			if (!sUsbInitialized)
+				usb_init();
 			break;
 		}
 	}
@@ -316,11 +321,9 @@ int main()
 	REG_DISPSTAT |= DISP_VBLANK_IRQ;
 	REG_IE |= IRQ_VBLANK;
 
-	// Enable Card IRQ for DSpico USB events
-	REG_IE |= (1 << 19); // IRQ_CARD (Slot-1 transfer complete)
-
-	// Initialize TinyUSB
-	usb_init();
+	// USB NO se inicializa aquí: el ARM9 todavía es dueño del Slot-1 (menú,
+	// carga de ROM). Se inicializa al recibir 0xAA550200, cuando el ARM9 ya
+	// cedió el bus. El card IRQ lo habilita dcd_int_enable en ese momento.
 
 	// Send ready signal to ARM9
 	REG_SEND_FIFO = 0x55AAAA55;

@@ -63,6 +63,14 @@ extern "C" void uvc_setup_colorbars(void)
         }
     }
 
+    // Ceder el Slot-1 al ARM7 ANTES de que inicialice USB: los comandos al
+    // DSpico (sendCommand → card_romWaitBusy) giran para siempre si el ARM9
+    // sigue siendo dueño del bus. Es lo que hace el ejemplo mass-storage.
+    // OJO: desde aquí el DLDI del ARM9 pierde el bus — con ROMs que escriben
+    // save esto cuelga; la Fase 3 debe arbitrar (RPC o toggle de EXMEMCNT).
+    #define REG_EXMEMCNT (*(volatile unsigned short*)0x04000204)
+    REG_EXMEMCNT |= (1 << 11); // Slot-1 → ARM7
+
     // Mandar la dirección del buffer al ARM7 (comando 0xAA550200)
     REG_SEND_FIFO = 0xAA550200;
     REG_SEND_FIFO = (u32)sFrameBuffer;

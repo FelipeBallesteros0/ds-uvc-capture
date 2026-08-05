@@ -39,6 +39,55 @@ static bool sPrevTouchDown = false;
 // USB event processing (bare-metal, defined in dspico_dcd.cpp)
 extern "C" void dspico_process_usb_events(void);
 
+// ---- Diagnóstico visual: parpadeo de backlights vía PMIC (SPI) ----
+// libnds7 no está linkeado, así que acceso SPI directo. Quitar cuando la
+// Fase 2 quede verificada.
+#define DEBUG_LUCES 1
+#if DEBUG_LUCES
+#define REG_SPICNT  (*(vu16*)0x040001C0)
+#define REG_SPIDATA (*(vu16*)0x040001C2)
+
+static void spi_wait() { while (REG_SPICNT & 0x80); }
+
+static u8 pmic_read(u8 reg)
+{
+	spi_wait();
+	REG_SPICNT = 0x8802;        // SPI on, dispositivo PMIC, mantener CS, 1MHz
+	REG_SPIDATA = 0x80 | reg;
+	spi_wait();
+	REG_SPICNT = 0x8002;        // último byte, soltar CS
+	REG_SPIDATA = 0;
+	spi_wait();
+	return REG_SPIDATA & 0xFF;
+}
+
+static void pmic_write(u8 reg, u8 val)
+{
+	spi_wait();
+	REG_SPICNT = 0x8802;
+	REG_SPIDATA = reg & 0x7F;
+	spi_wait();
+	REG_SPICNT = 0x8002;
+	REG_SPIDATA = val;
+	spi_wait();
+}
+
+// n parpadeos de ambos backlights (bits 2-3 del registro 0 del PMIC)
+static void debug_blink(int n, u32 medio_ciclo)
+{
+	u8 pm = pmic_read(0);
+	for (int i = 0; i < n; i++)
+	{
+		pmic_write(0, pm & ~0x0C);
+		for (volatile u32 j = 0; j < medio_ciclo; j++);
+		pmic_write(0, pm | 0x0C);
+		for (volatile u32 j = 0; j < medio_ciclo; j++);
+	}
+}
+#else
+static void debug_blink(int, u32) {}
+#endif
+
 extern "C" void __libnds_exit()
 {
 }
@@ -94,6 +143,16 @@ static void usb_process(void)
 	// Process card bus IRQ events
 	if (sCardIrqPending)
 	{
+#if DEBUG_LUCES
+		// Primer IRQ del cartucho (típicamente al conectar el cable):
+		// 1 parpadeo corto
+		static bool sFirstCardIrq = true;
+		if (sFirstCardIrq)
+		{
+			sFirstCardIrq = false;
+			debug_blink(1, 400000);
+		}
+#endif
 		sCardIrqPending = false;
 		dspico_process_usb_events();
 	}
@@ -272,8 +331,12 @@ static void process_fifo_command(u32 cmd)
 		{
 			while (REG_FIFO_CNT & FIFO_CNT_EMPTY);
 			sFrameBuffer = (u8*)REG_RECV_FIFO;
+			// 1 parpadeo largo: comando recibido (el ARM9 cedió el bus)
+			debug_blink(1, 3000000);
 			if (!sUsbInitialized)
 				usb_init();
+			// 2 parpadeos: usb_init (dcd_init + sendCommand) sobrevivió
+			debug_blink(2, 1200000);
 			break;
 		}
 	}

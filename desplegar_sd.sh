@@ -33,12 +33,20 @@ if [ -z "$LETRA" ]; then
 fi
 
 echo "SD del DSpico en ${LETRA}: — copiando $(basename "$ORIGEN") → ${DESTINO_NOMBRE}"
-cp "$ORIGEN" "/mnt/$(echo "$LETRA" | tr 'A-Z' 'a-z')/$DESTINO_NOMBRE" 2>/dev/null || {
-    # /mnt/<letra> no montado (WSL no automonta unidades conectadas después
-    # del arranque): copiar vía PowerShell
-    WINPATH=$(wslpath -w "$(realpath "$ORIGEN")")
-    $PS -NoProfile -Command "Set-Location C:\\; Copy-Item -Force '$WINPATH' '${LETRA}:\\${DESTINO_NOMBRE}'" > /dev/null
-}
+# Siempre por PowerShell: /mnt/<letra> puede ser un directorio fantasma si la
+# unidad apareció después de arrancar WSL, y cp escribe ahí sin quejarse
+# (pasó el 2026-08-05: el build nunca llegó a la SD).
+WINPATH=$(wslpath -w "$(realpath "$ORIGEN")")
+$PS -NoProfile -Command "Set-Location C:\\; Copy-Item -Force '$WINPATH' '${LETRA}:\\${DESTINO_NOMBRE}'" > /dev/null
 
-echo "Listo. Ahora: expulsar la unidad ${LETRA}: en Windows, apagar el DS,"
-echo "reconectar el USB y cargar ${DESTINO_NOMBRE} en el DS."
+# Verificar por hash, no por tamaño (dos builds pueden medir lo mismo)
+HASH_LOCAL=$(md5sum "$ORIGEN" | cut -d' ' -f1 | tr 'a-z' 'A-Z')
+HASH_SD=$($PS -NoProfile -Command "Set-Location C:\\; (Get-FileHash '${LETRA}:\\${DESTINO_NOMBRE}' -Algorithm MD5).Hash" 2>/dev/null | tr -d '\r\n ')
+if [ "$HASH_LOCAL" != "$HASH_SD" ]; then
+    echo "ERROR: el hash en la SD ($HASH_SD) no coincide con el local ($HASH_LOCAL)" >&2
+    exit 1
+fi
+
+echo "Verificado (md5 $HASH_LOCAL). Ahora: expulsar la unidad ${LETRA}: en"
+echo "Windows, apagar el DS, desconectar el USB, encender sin cable y cargar"
+echo "${DESTINO_NOMBRE} en el DS."

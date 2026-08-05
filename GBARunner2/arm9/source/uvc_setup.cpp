@@ -18,3 +18,10 @@ extern "C" void* memset(void* dst, int val, u32 n)
     while (n--) *d++ = (u8)val;
     return dst;
 }
+
+// setup.s la llama incondicionalmente en el arranque; el commit de strip borró
+// la implementación pero dejó la llamada, así que master no linkeaba. Stub
+// vacío hasta que la Fase 2 restaure las color bars.
+extern "C" void uvc_setup_colorbars(void)
+{
+}

@@ -9,14 +9,20 @@
 #include "dspico_usb_in_ep.h"
 #include "dspico_usb_out_ep.h"
 
-static DSPicoUsbInEndpoint sInEndpoints[2] = {
+// El port original del M3 tenía 2 endpoints por dirección (UVC solo usaba
+// el 0x81) y CDC necesita hasta el número 2 (0x81 notif, 0x02 OUT, 0x82 IN).
+// El firmware soporta 16 por dirección (sUsbDataBuffers[32]); el límite era
+// solo de este lado. Mantener en sintonía con TUP_DCD_ENDPOINT_MAX.
+static DSPicoUsbInEndpoint sInEndpoints[3] = {
     DSPicoUsbInEndpoint(TUSB_DIR_IN_MASK | 0),
     DSPicoUsbInEndpoint(TUSB_DIR_IN_MASK | 1),
+    DSPicoUsbInEndpoint(TUSB_DIR_IN_MASK | 2),
 };
 
-static DSPicoUsbOutEndpoint sOutEndpoints[2] = {
+static DSPicoUsbOutEndpoint sOutEndpoints[3] = {
     DSPicoUsbOutEndpoint(0),
     DSPicoUsbOutEndpoint(1),
+    DSPicoUsbOutEndpoint(2),
 };
 
 static void sendCommand(u64 command)
@@ -78,11 +84,11 @@ extern "C" void dspico_process_usb_events(void)
             u32 transferredBytes = (event >> 8) & 0x1FFF;
             if (tu_edpt_dir(endpoint) == TUSB_DIR_IN)
             {
-                sInEndpoints[endpoint & 0x01].ProcessTransferCompleteEvent(transferredBytes);
+                sInEndpoints[endpoint & 0x0F].ProcessTransferCompleteEvent(transferredBytes);
             }
             else
             {
-                sOutEndpoints[endpoint & 0x01].ProcessTransferCompleteEvent(transferredBytes);
+                sOutEndpoints[endpoint & 0x0F].ProcessTransferCompleteEvent(transferredBytes);
             }
         }
         else if (event == 1)
@@ -210,11 +216,11 @@ bool dcd_edpt_xfer(uint8_t rhport, uint8_t ep_addr, uint8_t* buffer, uint16_t to
     (void)rhport;
     if (tu_edpt_dir(ep_addr) == TUSB_DIR_IN)
     {
-        sInEndpoints[ep_addr & 0x03].BeginTransfer(buffer, total_bytes);
+        sInEndpoints[ep_addr & 0x0F].BeginTransfer(buffer, total_bytes);
     }
     else
     {
-        sOutEndpoints[ep_addr & 0x03].BeginTransfer(buffer, total_bytes);
+        sOutEndpoints[ep_addr & 0x0F].BeginTransfer(buffer, total_bytes);
     }
     return true;
 }
